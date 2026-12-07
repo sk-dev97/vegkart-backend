@@ -5,12 +5,12 @@ import com.vegkart.backend.Service.CustomerDetailsService;
 
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -32,6 +32,12 @@ import java.util.List;
 @Configuration
 public class SecurityConfig {
 
+    @Value("${app.cookie.secure:false}")
+    private boolean secureCookies;
+
+    @Value("${app.cookie.same-site:Lax}")
+    private String sameSite;
+
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
@@ -50,25 +56,31 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(
-            HttpSecurity http,
-            CustomerDetailsService customerDetailsService,
-            SecurityContextRepository securityContextRepository)
-            throws Exception {
+   public SecurityFilterChain securityFilterChain(
+        HttpSecurity http,
+        CustomerDetailsService customerDetailsService,
+        SecurityContextRepository securityContextRepository,
+        CorsConfigurationSource corsConfigurationSource)
+        throws Exception {
 
         CookieCsrfTokenRepository csrfRepository =
                 CookieCsrfTokenRepository.withHttpOnlyFalse();
+
+        // Configure CSRF cookie for local and production environments.
+        csrfRepository.setCookieCustomizer(cookie -> cookie
+                .sameSite(sameSite)
+                .secure(secureCookies)
+        );
 
         CsrfTokenRequestAttributeHandler csrfHandler =
                 new CsrfTokenRequestAttributeHandler();
 
         http
-                .cors(Customizer.withDefaults())
+               .cors(cors -> cors.configurationSource(corsConfigurationSource))
 
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfRepository)
                         .csrfTokenRequestHandler(csrfHandler)
-
                 )
 
                 .userDetailsService(customerDetailsService)
@@ -145,22 +157,32 @@ public class SecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
+
         CorsConfiguration configuration = new CorsConfiguration();
 
         configuration.setAllowedOrigins(
-                List.of("http://localhost:5173")
+                List.of(
+                        "http://localhost:5173",
+                        "https://vegkart-frontend.vercel.app"
+                )
         );
 
         configuration.setAllowedMethods(
                 List.of(
-                        "GET", "POST", "PUT", "PATCH",
-                        "DELETE", "OPTIONS"
+                        "GET",
+                        "POST",
+                        "PUT",
+                        "PATCH",
+                        "DELETE",
+                        "OPTIONS"
                 )
         );
 
         configuration.setAllowedHeaders(
                 List.of(
-                        "Content-Type", "X-XSRF-TOKEN", "Accept"
+                        "Content-Type",
+                        "X-XSRF-TOKEN",
+                        "Accept"
                 )
         );
 
